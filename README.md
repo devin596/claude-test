@@ -32,3 +32,31 @@ A successful run prints `SUCCESS: authenticated to Follow Up Boss.`
 - Auth uses HTTP Basic Auth: API key as username, empty password.
 - The key is read from `FUB_API_KEY` — it is never hardcoded or committed.
 - `.env` files are gitignored.
+
+## Tasks helper (`fub_tasks.py`)
+
+List your open Follow Up Boss tasks and complete them safely. Uses the same
+`FUB_API_KEY` env var.
+
+```bash
+# List all open tasks (no changes)
+python fub_tasks.py list
+
+# List only overdue open tasks
+python fub_tasks.py list --overdue
+
+# Preview completing overdue tasks (DRY RUN — default, nothing changes)
+python fub_tasks.py complete --overdue
+
+# Actually complete them (requires --confirm)
+python fub_tasks.py complete --overdue --confirm
+
+# Complete specific task IDs
+python fub_tasks.py complete --id 123 --id 456 --confirm
+```
+
+Safety guardrails:
+
+- `complete` is a **dry run** unless you pass `--confirm`.
+- `complete` refuses to target every open task unless you pass an explicit
+  filter (`--overdue`, `--id`) or `--all`.
