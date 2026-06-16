@@ -42,6 +42,12 @@ List your open Follow Up Boss tasks and complete them safely. Uses the same
 # List all open tasks (no changes)
 python fub_tasks.py list
 
+# List only tasks due today
+python fub_tasks.py list --today
+
+# List tasks due on a specific date
+python fub_tasks.py list --due 2026-06-16
+
 # List only overdue open tasks
 python fub_tasks.py list --overdue
 

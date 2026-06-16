@@ -118,6 +118,11 @@ def is_overdue(task: dict, today: dt.date) -> bool:
 def filter_tasks(tasks: list[dict], args) -> list[dict]:
     today = dt.date.today()
     selected = tasks
+    if getattr(args, "today", False):
+        selected = [t for t in selected if _due_date(t) == today]
+    if getattr(args, "due", None):
+        target = dt.date.fromisoformat(args.due)
+        selected = [t for t in selected if _due_date(t) == target]
     if args.overdue:
         selected = [t for t in selected if is_overdue(t, today)]
     if getattr(args, "id", None):
@@ -148,10 +153,10 @@ def cmd_list(api_key: str, args) -> int:
 
 def cmd_complete(api_key: str, args) -> int:
     # Guard against completing everything by accident (before any network call).
-    if not args.id and not args.overdue and not args.all:
+    if not (args.id or args.overdue or args.today or args.due or args.all):
         sys.exit(
             "Refusing to target ALL open tasks without an explicit filter.\n"
-            "Use --overdue, --id, or pass --all to confirm you mean everything."
+            "Use --today, --due, --overdue, --id, or pass --all to confirm you mean everything."
         )
 
     tasks = filter_tasks(fetch_open_tasks(api_key), args)
@@ -183,10 +188,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
 
     p_list = sub.add_parser("list", help="List open tasks (no changes)")
+    p_list.add_argument("--today", action="store_true", help="Only tasks due today")
+    p_list.add_argument("--due", metavar="YYYY-MM-DD", help="Only tasks due on this date")
     p_list.add_argument("--overdue", action="store_true", help="Only overdue tasks")
     p_list.add_argument("--id", action="append", help="Filter to specific task ID(s)")
 
     p_done = sub.add_parser("complete", help="Complete tasks (dry run unless --confirm)")
+    p_done.add_argument("--today", action="store_true", help="Target tasks due today")
+    p_done.add_argument("--due", metavar="YYYY-MM-DD", help="Target tasks due on this date")
     p_done.add_argument("--overdue", action="store_true", help="Target overdue tasks")
     p_done.add_argument("--id", action="append", help="Target specific task ID(s)")
     p_done.add_argument("--all", action="store_true", help="Target ALL open tasks")
