@@ -204,6 +204,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str]) -> int:
+    # Windows consoles default to cp1252, which can't print emoji in task
+    # names; force UTF-8 output so listing never crashes on those characters.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
     args = build_parser().parse_args(argv)
     api_key = get_api_key()
     if args.command == "list":
