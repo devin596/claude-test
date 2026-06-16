@@ -61,8 +61,23 @@ python fub_tasks.py complete --overdue --confirm
 python fub_tasks.py complete --id 123 --id 456 --confirm
 ```
 
+### Rescheduling tasks
+
+Move due dates instead of completing. Same dry-run/`--confirm` safety.
+
+```bash
+# Move all of today's tasks to a single date
+python fub_tasks.py reschedule --today --to 2026-06-17 --confirm
+
+# Split today's tasks evenly across two days
+python fub_tasks.py reschedule --today --spread 2026-06-17 2026-06-18 --confirm
+
+# Push each matched task forward by N days
+python fub_tasks.py reschedule --today --by 1 --confirm
+```
+
 Safety guardrails:
 
-- `complete` is a **dry run** unless you pass `--confirm`.
-- `complete` refuses to target every open task unless you pass an explicit
-  filter (`--overdue`, `--id`) or `--all`.
+- `complete` and `reschedule` are a **dry run** unless you pass `--confirm`.
+- They refuse to target every open task unless you pass an explicit
+  filter (`--today`, `--due`, `--overdue`, `--id`) or `--all`.

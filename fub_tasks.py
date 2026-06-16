@@ -183,6 +183,73 @@ def cmd_complete(api_key: str, args) -> int:
     return 0
 
 
+def _assign_new_dates(tasks: list[dict], args) -> list[tuple[dict, dt.date]]:
+    """Pair each task with its new due date based on --to / --spread / --by."""
+    if args.to:
+        target = dt.date.fromisoformat(args.to)
+        return [(t, target) for t in tasks]
+    if args.by is not None:
+        return [
+            (t, (_due_date(t) or dt.date.today()) + dt.timedelta(days=args.by))
+            for t in tasks
+        ]
+    if args.spread:
+        dates = [dt.date.fromisoformat(d) for d in args.spread]
+        n, k = len(tasks), len(dates)
+        base, rem = divmod(n, k)
+        pairs: list[tuple[dict, dt.date]] = []
+        idx = 0
+        for i, d in enumerate(dates):
+            size = base + (1 if i < rem else 0)
+            for t in tasks[idx : idx + size]:
+                pairs.append((t, d))
+            idx += size
+        return pairs
+    return []
+
+
+def cmd_reschedule(api_key: str, args) -> int:
+    # Same safety guard as complete: require an explicit filter.
+    if not (args.id or args.overdue or args.today or args.due or args.all):
+        sys.exit(
+            "Refusing to target ALL open tasks without an explicit filter.\n"
+            "Use --today, --due, --overdue, --id, or pass --all."
+        )
+    if not (args.to or args.spread or args.by is not None):
+        sys.exit("Specify where to move tasks: --to DATE, --spread DATE DATE..., or --by N")
+
+    tasks = filter_tasks(fetch_open_tasks(api_key), args)
+    if not tasks:
+        print("No matching open tasks to reschedule.")
+        return 0
+
+    pairs = _assign_new_dates(tasks, args)
+
+    print("The following task(s) would be rescheduled:")
+    print(f"{'ID':<10} {'OLD DUE':<12} {'NEW DUE':<12} NAME")
+    print("-" * 72)
+    for t, new_due in pairs:
+        old = _due_date(t)
+        old_str = old.isoformat() if old else "(none)"
+        name = t.get("name") or t.get("type") or "(unnamed task)"
+        print(f"{str(t.get('id','?')):<10} {old_str:<12} {new_due.isoformat():<12} {name}")
+    print(f"\n{len(pairs)} task(s).")
+
+    if not args.confirm:
+        print("\nDRY RUN — nothing was changed. Re-run with --confirm to apply.")
+        return 0
+
+    print("\nRescheduling tasks ...")
+    done = 0
+    for t, new_due in pairs:
+        tid = t.get("id")
+        _request("PUT", f"/tasks/{tid}", api_key, body={"dueDate": new_due.isoformat()})
+        print(f"  moved task {tid} -> {new_due.isoformat()}")
+        done += 1
+    print(f"\nDone. Rescheduled {done} task(s).")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Follow Up Boss tasks helper")
     sub = p.add_subparsers(dest="command", required=True)
@@ -200,6 +267,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_done.add_argument("--id", action="append", help="Target specific task ID(s)")
     p_done.add_argument("--all", action="store_true", help="Target ALL open tasks")
     p_done.add_argument("--confirm", action="store_true", help="Actually apply changes")
+
+    p_re = sub.add_parser("reschedule", help="Move task due dates (dry run unless --confirm)")
+    p_re.add_argument("--today", action="store_true", help="Target tasks due today")
+    p_re.add_argument("--due", metavar="YYYY-MM-DD", help="Target tasks due on this date")
+    p_re.add_argument("--overdue", action="store_true", help="Target overdue tasks")
+    p_re.add_argument("--id", action="append", help="Target specific task ID(s)")
+    p_re.add_argument("--all", action="store_true", help="Target ALL open tasks")
+    p_re.add_argument("--to", metavar="YYYY-MM-DD", help="Move all matched tasks to this date")
+    p_re.add_argument("--spread", nargs="+", metavar="YYYY-MM-DD",
+                      help="Distribute matched tasks evenly across these dates")
+    p_re.add_argument("--by", type=int, metavar="N", help="Shift each task's due date by N days")
+    p_re.add_argument("--confirm", action="store_true", help="Actually apply changes")
     return p
 
 
@@ -218,6 +297,8 @@ def main(argv: list[str]) -> int:
         return cmd_list(api_key, args)
     if args.command == "complete":
         return cmd_complete(api_key, args)
+    if args.command == "reschedule":
+        return cmd_reschedule(api_key, args)
     return 1
 
 
