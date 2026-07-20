@@ -183,8 +183,15 @@ def cmd_complete(api_key: str, args) -> int:
     return 0
 
 
+def _next_day(d: dt.date, weekdays_only: bool) -> dt.date:
+    d += dt.timedelta(days=1)
+    while weekdays_only and d.weekday() >= 5:  # Sat=5, Sun=6
+        d += dt.timedelta(days=1)
+    return d
+
+
 def _assign_new_dates(tasks: list[dict], args) -> list[tuple[dict, dt.date]]:
-    """Pair each task with its new due date based on --to / --spread / --by."""
+    """Pair each task with its new due date based on --to / --spread / --by / --per-day."""
     if args.to:
         target = dt.date.fromisoformat(args.to)
         return [(t, target) for t in tasks]
@@ -193,11 +200,30 @@ def _assign_new_dates(tasks: list[dict], args) -> list[tuple[dict, dt.date]]:
             (t, (_due_date(t) or dt.date.today()) + dt.timedelta(days=args.by))
             for t in tasks
         ]
+    if getattr(args, "per_day", None):
+        # Distribute N tasks per day across consecutive (week)days, computing
+        # dates from the local clock so there is no manual date entry.
+        start = (
+            dt.date.fromisoformat(args.start)
+            if getattr(args, "start", None)
+            else dt.date.today() + dt.timedelta(days=1)
+        )
+        while args.weekdays and start.weekday() >= 5:
+            start += dt.timedelta(days=1)
+        pairs: list[tuple[dict, dt.date]] = []
+        date, on_day = start, 0
+        for t in tasks:
+            if on_day >= args.per_day:
+                date = _next_day(date, args.weekdays)
+                on_day = 0
+            pairs.append((t, date))
+            on_day += 1
+        return pairs
     if args.spread:
         dates = [dt.date.fromisoformat(d) for d in args.spread]
         n, k = len(tasks), len(dates)
         base, rem = divmod(n, k)
-        pairs: list[tuple[dict, dt.date]] = []
+        pairs = []
         idx = 0
         for i, d in enumerate(dates):
             size = base + (1 if i < rem else 0)
@@ -215,8 +241,11 @@ def cmd_reschedule(api_key: str, args) -> int:
             "Refusing to target ALL open tasks without an explicit filter.\n"
             "Use --today, --due, --overdue, --id, or pass --all."
         )
-    if not (args.to or args.spread or args.by is not None):
-        sys.exit("Specify where to move tasks: --to DATE, --spread DATE DATE..., or --by N")
+    if not (args.to or args.spread or args.by is not None or getattr(args, "per_day", None)):
+        sys.exit(
+            "Specify where to move tasks: --to DATE, --spread DATE DATE..., "
+            "--by N, or --per-day N"
+        )
 
     tasks = filter_tasks(fetch_open_tasks(api_key), args)
     if not tasks:
@@ -278,6 +307,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_re.add_argument("--spread", nargs="+", metavar="YYYY-MM-DD",
                       help="Distribute matched tasks evenly across these dates")
     p_re.add_argument("--by", type=int, metavar="N", help="Shift each task's due date by N days")
+    p_re.add_argument("--per-day", type=int, metavar="N", dest="per_day",
+                      help="Put N tasks per day across consecutive days (auto-computes dates)")
+    p_re.add_argument("--start", metavar="YYYY-MM-DD",
+                      help="Start date for --per-day (default: tomorrow)")
+    p_re.add_argument("--weekdays", action="store_true",
+                      help="With --per-day, skip Saturdays and Sundays")
     p_re.add_argument("--confirm", action="store_true", help="Actually apply changes")
     return p
 

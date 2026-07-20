@@ -74,6 +74,13 @@ python fub_tasks.py reschedule --today --spread 2026-06-17 2026-06-18 --confirm
 
 # Push each matched task forward by N days
 python fub_tasks.py reschedule --today --by 1 --confirm
+
+# Spread a big backlog N-per-day across weekdays (dates auto-computed from
+# your clock, starting tomorrow; weekends skipped)
+python fub_tasks.py reschedule --overdue --per-day 40 --weekdays --confirm
+
+# ...or start the spread on a specific date
+python fub_tasks.py reschedule --overdue --per-day 40 --weekdays --start 2026-07-13 --confirm
 ```
 
 Safety guardrails:
